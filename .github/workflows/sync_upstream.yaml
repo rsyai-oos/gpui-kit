@@ -1,0 +1,25 @@
+name: Sync Upstream
+on:
+  schedule:
+    - cron: '0 */6 * * *'  # UTC时间，每6小时自动同步一次，按需改
+  workflow_dispatch:       # 支持手动点Run workflow触发
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Sync upstream repo
+        env:
+          UPSTREAM_URL: https://github.com/longbridge/gpui-kit.git
+          TARGET_BRANCH: main
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git clone https://${{ secrets.SYNC_PAT }}@github.com/${{ github.repository }}.git repo
+          cd repo
+          git remote add upstream $UPSTREAM_URL
+          git fetch upstream
+          git checkout $TARGET_BRANCH
+          git merge upstream/$TARGET_BRANCH --no-edit
+          git push origin $TARGET_BRANCH
