@@ -1615,7 +1615,7 @@ impl PopupMenu {
                                         ),
                                 )
                                 .with_priority(priority)
-                                .extend_beyond_window()
+                                .extend_beyond_window(cx)
                                 .into_any_element();
                                 submenu.prepaint_as_root(
                                     item.origin,
@@ -2031,7 +2031,7 @@ mod tests {
         }
 
         impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
                 div().size_full().when(self.shown, |this| {
                     this.child(
                         deferred(
@@ -2039,7 +2039,7 @@ mod tests {
                                 .position(point(px(150.), px(20.)))
                                 .child(self.menu.clone()),
                         )
-                        .extend_beyond_window(),
+                        .extend_beyond_window(cx),
                     )
                 })
             }
@@ -2051,17 +2051,17 @@ mod tests {
             room_right
         };
         cx.update(crate::init);
-        let window = cx
-            .update(|cx| {
-                cx.open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Point::default(),
-                            size(px(window_width), px(300.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    |window, cx| {
+        let window = cx.update(|cx| {
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Point::default(),
+                        size(px(window_width), px(300.)),
+                    ))),
+                    ..Default::default()
+                },
+                {
+                    move |window, cx| {
                         let menu = PopupMenu::build(window, cx, |menu, window, cx| {
                             menu.min_w(px(230.))
                                 .item(PopupMenuItem::new("About"))
@@ -2070,10 +2070,11 @@ mod tests {
                                 })
                         });
                         cx.new(|_| MenuHost { menu, shown: false })
-                    },
-                )
-            })
-            .unwrap();
+                    }
+                },
+            )
+        });
+        let window = cx.foreground_executor().block_test(window).unwrap();
         let menu = window.read_with(cx, |host, _| host.menu.clone()).unwrap();
         let cx = gpui::VisualTestContext::from_window(window.into(), cx).into_mut();
         #[cfg(feature = "gpui-fast")]
