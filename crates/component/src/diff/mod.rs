@@ -29,7 +29,7 @@ use gpui::{
     Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, TextRun, Window, div, list,
     point, prelude::FluentBuilder as _, px,
 };
-use gpui_base::{ElementExt as _, TestSupportExt as _, TestTextExt as _};
+use gpui_base::{A11yDisabledExt as _, ElementExt as _, TestSupportExt as _, TestTextExt as _};
 use rust_i18n::t;
 
 use crate::{
@@ -609,8 +609,20 @@ fn render_diff(
     state.set_window(window.window_handle().window_id());
     state.ensure_presentation(cx);
     let rem = window.rem_size();
-    let font_size = rem * (f32::from(cx.theme().mono_font_size) / 16.);
-    let font_family = cx.theme().mono_font_family.clone();
+    // The caller's `text_size` / `font_family` win over the theme's
+    // monospace font, so a diff of prose can use a proportional face.
+    let font_size = props
+        .style
+        .text
+        .font_size
+        .map(|size| size.to_pixels(rem))
+        .unwrap_or_else(|| rem * (f32::from(cx.theme().mono_font_size) / 16.));
+    let font_family = props
+        .style
+        .text
+        .font_family
+        .clone()
+        .unwrap_or_else(|| cx.theme().mono_font_family.clone());
     let row_height = font_size * 1.6;
     let digits = state
         .files()
@@ -681,6 +693,7 @@ fn render_diff(
         modified_width,
         split_offset,
         font_size,
+        font_family: font_family.clone(),
         row_height,
         gutter_width,
         rem,
@@ -950,7 +963,6 @@ fn render_diff(
             .size_full(),
         )
         .test_support()
-        .track_focus(&state.focus_handle(cx))
         .key_context("Diff")
         // A key alone changes what the pointer is over: with it held, the
         // word beneath may be a link. Heard only while the diff has focus.
@@ -968,7 +980,8 @@ fn render_diff(
             })
         })
         .role(gpui::accesskit::Role::Document)
-        .aria_label(label);
+        .aria_label(label)
+        .track_control_focus(&state.focus_handle(cx));
     v_flex()
         .id(("diff", cx.entity_id()))
         .size_full()
@@ -1004,6 +1017,7 @@ struct CodePresentation {
     modified_width: Pixels,
     split_offset: Option<Pixels>,
     font_size: Pixels,
+    font_family: SharedString,
     row_height: Pixels,
     gutter_width: Pixels,
     rem: Pixels,
@@ -2241,7 +2255,7 @@ fn code_line(
                 this.h(code.row_height).whitespace_nowrap()
             }
         })
-        .font_family(cx.theme().mono_font_family.clone())
+        .font_family(code.font_family.clone())
         .text_size(code.font_size)
         .line_height(code.row_height)
         .when(changed && code.change_background, |this| {
